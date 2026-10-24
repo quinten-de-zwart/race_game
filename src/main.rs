@@ -1,16 +1,18 @@
 #![allow(dead_code)]
 #![allow(unused)]
 
+use bevy::ui_widgets::{Activate, Button};
 use bevy::{input::keyboard, prelude::*};
 use bevy_ecs_tiled::prelude::*;
 use bevy_ecs_tilemap::prelude::*;
 use race_game::*;
 
-const MAX_SPEED: f32 = 500.;
-const ROTATION_SPEED: f32 = f32::to_radians(120.);
+pub const MAX_SPEED: f32 = 250.;
+pub const ROTATION_SPEED: f32 = f32::to_radians(120.);
 
 fn main() {
     App::new()
+        .insert_resource(ClearColor(Color::srgb_u8(47, 107, 38)))
         .add_plugins(DefaultPlugins.build().set(ImagePlugin::default_nearest()))
         .add_plugins(TiledPlugin::default())
         .add_systems(Startup, setup)
@@ -19,19 +21,57 @@ fn main() {
 }
 
 fn setup(mut commands: Commands, asset_server: Res<AssetServer>) {
+    commands.spawn((Camera2d, Transform::from_xyz(0., 0., 0.)));
+    let map = TiledMap(asset_server.load("world/untitled.tmx"));
+    commands.spawn((map, TilemapAnchor::Center, Transform::from_xyz(0., 0., 0.)));
+
+    commands
+        .spawn((Node {
+            width: percent(100),
+            height: percent(100),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            ..default()
+        },))
+        .with_children(|parent| {
+            parent
+                .spawn((
+                    Button,
+                    Node {
+                        width: px(150),
+                        height: px(65),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgb(0., 0., 0.)),
+                    children![(Text::new("Start"), TextColor::WHITE)],
+                ))
+                .observe(
+                    |activate: On<Activate>,
+                     mut commands: Commands,
+                     asset_server: Res<AssetServer>| {
+                        startup(commands.reborrow(), asset_server);
+                        commands.entity(activate.entity).despawn();
+                    },
+                );
+        });
+}
+
+fn startup(mut commands: Commands, asset_server: Res<AssetServer>) {
     let car_sprite1 = Sprite::from_image(asset_server.load("car1.png"));
     let car_sprite2 = Sprite::from_image(asset_server.load("car2.png"));
     let car_size = Vec3::new(1., 1., 1.);
+    let car_rotation: f32 = 1.570796;
 
-    let map = TiledMap(asset_server.load("world/untitled.tmx"));
+    // let map = TiledMap(asset_server.load("world/untitled.tmx"));
 
-    commands.spawn((Camera2d, Transform::from_xyz(0., 0., 0.)));
     commands.spawn((
         car_sprite2,
         PlayerId::Two,
-        Transform::from_xyz(-15., 253., 0.)
+        Transform::from_xyz(-15., 253., 1.)
             .with_scale(car_size)
-            .with_rotation(Quat::from_rotation_z(1.570796)),
+            .with_rotation(Quat::from_rotation_z(car_rotation)),
         Player {
             max_speed: MAX_SPEED,
             rotation_speed: ROTATION_SPEED,
@@ -41,14 +81,14 @@ fn setup(mut commands: Commands, asset_server: Res<AssetServer>) {
     commands.spawn((
         car_sprite1,
         PlayerId::One,
-        Transform::from_xyz(50., 190., 0.)
+        Transform::from_xyz(50., 190., 1.)
             .with_scale(car_size)
-            .with_rotation(Quat::from_rotation_z(1.570796)),
+            .with_rotation(Quat::from_rotation_z(car_rotation)),
         Player {
             max_speed: MAX_SPEED,
             rotation_speed: ROTATION_SPEED,
         },
         Velocity(Vec3::ZERO),
     ));
-    commands.spawn((map, TilemapAnchor::Center, Transform::from_xyz(0., 0., -1.)));
+    // commands.spawn((map, TilemapAnchor::Center, Transform::from_xyz(0., 0., 0.)));
 }

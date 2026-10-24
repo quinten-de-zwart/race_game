@@ -1,8 +1,6 @@
 #![allow(dead_code)]
 #![allow(unused)]
 
-use std::f32;
-
 use bevy::prelude::*;
 
 #[derive(Component, Default)]
