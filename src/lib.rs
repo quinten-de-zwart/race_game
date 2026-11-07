@@ -1,7 +1,8 @@
 #![allow(dead_code)]
 #![allow(unused)]
 
-use bevy::prelude::*;
+use bevy::{gizmos::cross, light::gizmos, prelude::*};
+use bevy_ecs_tilemap::helpers::transform;
 
 #[derive(Component, Default)]
 #[require(Transform)]
@@ -19,7 +20,109 @@ pub enum PlayerId {
     Two,
 }
 
+#[derive(Component, Default)]
+pub struct Score(pub u32);
+
+#[derive(Component)]
+pub struct ScoreboardText;
+
+#[derive(Component, Default)]
+pub struct RaceProgress {
+    pub laps: u32,
+    pub next_checkpoint: usize,
+    previous_position: Vec2,
+    initialized: bool,
+}
+
+#[derive(Clone, Copy)]
+pub struct CheckpointGate {
+    pub start: Vec2,
+    pub end: Vec2,
+}
+
+#[derive(Resource, Default)]
+pub struct Checkpoints(pub Vec<CheckpointGate>);
+
 pub const MAP_SIZE: Vec2 = Vec2::new(1440., 960.);
+
+fn crossed_gate_forward(from: Vec2, to: Vec2, gate: &CheckpointGate) -> bool {
+    let movement = to - from;
+    let line = gate.end - gate.start;
+    let denominator = movement.perp_dot(line);
+
+    if denominator.abs() < 0.0001 {
+        return false;
+    }
+
+    let offset = gate.start - from;
+
+    let t = offset.perp_dot(line) / denominator;
+    let u = offset.perp_dot(movement) / denominator;
+
+    let from_side = line.perp_dot(from - gate.start);
+    let to_side = line.perp_dot(to - gate.start);
+
+    (0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&u) && from_side <= 0.0 && to_side > 0.0
+}
+
+pub fn update_race_progress(
+    checkpoints: Res<Checkpoints>,
+    mut cars: Query<(&Transform, &mut RaceProgress, &mut Score)>,
+) {
+    if checkpoints.0.is_empty() {
+        return;
+    }
+
+    for (transform, mut progress, mut score) in &mut cars {
+        let current_position = transform.translation.truncate();
+
+        if !progress.initialized {
+            progress.previous_position = current_position;
+            progress.initialized = true;
+            continue;
+        }
+
+        let previous_position = progress.previous_position;
+
+        let gate = &checkpoints.0[progress.next_checkpoint];
+
+        if crossed_gate_forward(previous_position, current_position, gate) {
+            progress.next_checkpoint += 1;
+
+            if progress.next_checkpoint == checkpoints.0.len() {
+                progress.laps += 1;
+                score.0 += 1;
+
+                progress.next_checkpoint = 0;
+
+                info!("Player completed a lap! Score: {}", score.0);
+            }
+        }
+
+        progress.previous_position = current_position;
+    }
+}
+
+pub fn update_scoreboard(
+    scores: Query<(&PlayerId, &Score)>,
+    mut scoreboard: Query<&mut Text, With<ScoreboardText>>,
+) {
+    let mut player1_score = 0;
+    let mut player2_score = 0;
+
+    for (player_id, score) in &scores {
+        match *player_id {
+            PlayerId::One => player1_score = score.0,
+            PlayerId::Two => player2_score = score.0,
+        }
+    }
+    for mut text in &mut scoreboard {
+        text.0 = format!(
+            "Player1: {}        Player2:{}",
+            player1_score, player2_score
+        )
+    }
+}
 
 pub fn player_movement(
     time: Res<Time>,
@@ -88,5 +191,18 @@ pub fn player_movement(
         }
         transform.translation.x = clamped.x;
         transform.translation.y = clamped.y;
+    }
+}
+
+// for testing
+pub fn draw_checkpoints(mut gizmos: Gizmos, checkpoints: Res<Checkpoints>) {
+    for (index, gate) in checkpoints.0.iter().enumerate() {
+        let color = if index + 1 == checkpoints.0.len() {
+            Color::srgb(1., 0., 0.)
+        } else {
+            Color::srgb(1., 1., 0.)
+        };
+
+        gizmos.line_2d(gate.start, gate.end, color);
     }
 }

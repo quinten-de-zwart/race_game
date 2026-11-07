@@ -1,6 +1,7 @@
 #![allow(dead_code)]
 #![allow(unused)]
 
+use bevy::ecs::system::command;
 use bevy::ui_widgets::{Activate, Button};
 use bevy::{input::keyboard, prelude::*};
 use bevy_ecs_tiled::prelude::*;
@@ -13,10 +14,33 @@ pub const ROTATION_SPEED: f32 = f32::to_radians(120.);
 fn main() {
     App::new()
         .insert_resource(ClearColor(Color::srgb_u8(47, 107, 38)))
+        .insert_resource(Checkpoints(vec![
+            CheckpointGate {
+                start: Vec2::new(-300., 128.),
+                end: Vec2::new(-300., 320.),
+            },
+            CheckpointGate {
+                start: Vec2::new(-500.0, 0.0),
+                end: Vec2::new(-700.0, 0.0),
+            },
+            CheckpointGate {
+                start: Vec2::new(0.0, -140.0),
+                end: Vec2::new(0.0, -340.0),
+            },
+            CheckpointGate {
+                start: Vec2::new(440.0, 0.0),
+                end: Vec2::new(690.0, 0.0),
+            },
+            CheckpointGate {
+                start: Vec2::new(-128.0, 128.0),
+                end: Vec2::new(-128.0, 320.0),
+            },
+        ]))
         .add_plugins(DefaultPlugins.build().set(ImagePlugin::default_nearest()))
         .add_plugins(TiledPlugin::default())
         .add_systems(Startup, setup)
-        .add_systems(FixedUpdate, player_movement)
+        .add_systems(FixedUpdate, (player_movement, update_race_progress).chain())
+        .add_systems(Update, update_scoreboard)
         .run();
 }
 
@@ -56,6 +80,18 @@ fn setup(mut commands: Commands, asset_server: Res<AssetServer>) {
                     },
                 );
         });
+
+    commands.spawn((
+        ScoreboardText,
+        Text::new("Player 1: 0      Player 2: 0"),
+        TextColor(Color::WHITE),
+        Node {
+            position_type: PositionType::Absolute,
+            top: px(12.),
+            left: px(12.),
+            ..default()
+        },
+    ));
 }
 
 fn startup(mut commands: Commands, asset_server: Res<AssetServer>) {
@@ -69,6 +105,8 @@ fn startup(mut commands: Commands, asset_server: Res<AssetServer>) {
     commands.spawn((
         car_sprite2,
         PlayerId::Two,
+        Score::default(),
+        RaceProgress::default(),
         Transform::from_xyz(-15., 253., 1.)
             .with_scale(car_size)
             .with_rotation(Quat::from_rotation_z(car_rotation)),
@@ -81,6 +119,8 @@ fn startup(mut commands: Commands, asset_server: Res<AssetServer>) {
     commands.spawn((
         car_sprite1,
         PlayerId::One,
+        Score::default(),
+        RaceProgress::default(),
         Transform::from_xyz(50., 190., 1.)
             .with_scale(car_size)
             .with_rotation(Quat::from_rotation_z(car_rotation)),
@@ -90,5 +130,4 @@ fn startup(mut commands: Commands, asset_server: Res<AssetServer>) {
         },
         Velocity(Vec3::ZERO),
     ));
-    // commands.spawn((map, TilemapAnchor::Center, Transform::from_xyz(0., 0., 0.)));
 }
